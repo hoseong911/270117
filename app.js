@@ -861,9 +861,14 @@ function initFadeIn() {
 function initDday(c) {
   const dateISO = c.wedding?.dateISO || '2027-01-17';
   const timeStr = c.wedding?.time || '오후 2시';
-  const rawHour = parseInt((timeStr.match(/\d+/) || ['14'])[0]);
-  const hour = timeStr.includes('오후') && rawHour < 12 ? rawHour + 12 : rawHour;
-  const target = new Date(`${dateISO}T${String(hour).padStart(2,'0')}:00:00+09:00`).getTime();
+  // '12:20 PM', '오후 12시 20분', '14:30', '오전 11시' 모두 읽는다(전에는 분을 버리고 PM 을 몰라서 12:20 이 12:00 이 됐다)
+  const nums = timeStr.match(/\d+/g) || ['14'];
+  let hour = parseInt(nums[0], 10);
+  const minute = nums[1] ? parseInt(nums[1], 10) : 0;
+  const pm = /오후|pm/i.test(timeStr), am = /오전|am/i.test(timeStr);
+  if (pm && hour < 12) hour += 12;
+  if (am && hour === 12) hour = 0;
+  const target = new Date(`${dateISO}T${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}:00+09:00`).getTime();
   function update() {
     const diff = target - Date.now();
     const dEl  = document.getElementById('ddayD');
@@ -1212,12 +1217,32 @@ function initAccounts() {
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
   });
+  // 계좌번호 복사: 카카오톡 인앱 브라우저 등 clipboard API 가 없거나 막힌 곳은 예전 방식(execCommand)으로 한 번 더 시도
+  const legacyCopy = text => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  const copyText = async text => {
+    try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* 아래로 */ }
+    return legacyCopy(text);
+  };
   document.querySelectorAll('.mt-copy').forEach(btn => {
-    btn.addEventListener('click', () => {
-      navigator.clipboard.writeText(btn.dataset.copy || '').then(() => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copy || '';
+      if (await copyText(text)) {
         btn.classList.add('copied');
         setTimeout(() => btn.classList.remove('copied'), 900);
-      }).catch(() => {});
+        showToast('계좌번호가 복사되었습니다');
+      } else {
+        showToast(`복사가 안 돼요. 길게 눌러 복사해주세요: ${text}`, 4000);
+      }
     });
   });
 }
