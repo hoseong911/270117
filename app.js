@@ -543,8 +543,8 @@ function renderRsvpGuestbook(c, withRsvp, withGuestbook) {
       ${withGuestbook ? `<button class="gb-open-btn half" id="gbOpenBtn">방명록 남기기</button>` : ''}
     </div>`;
   const gbList = withGuestbook ? `
-    <div class="gb-hwrap">
-      <div class="gb-hlist" id="gbList"><div class="gb-empty">첫 번째 메시지를 남겨주세요</div></div>
+    <div class="gb-hwrap" id="gbWrap" style="display:none">
+      <div class="gb-hlist" id="gbList"></div>
       <div style="text-align:center"><button class="gb-more gb-more-h" id="gbMore" style="display:none">더 보기</button></div>
     </div>` : '';
   return `
@@ -981,7 +981,15 @@ function initMapEmbed(config) {
       const script = document.createElement('script');
       script.className = 'daum_roughmap_loader_script';
       script.charset = 'UTF-8';
-      script.src = 'https://ssl.daumcdn.net/dmaps/map_js_init/roughmapLoader.js';
+      // 카카오 공지(2026.11.25): 약도 스크립트 주소가 daumcdn 에서 kakaocdn 으로 바뀌었다. 2026.12.20 이후 옛 주소는 2027년부터 안 뜰 수 있다.
+      // 새 주소가 안 열리면 예전 주소로 한 번 더 시도한다.
+      const LOADERS = [
+        'https://t1.kakaocdn.net/kakaomapweb/roughmap/loader/prod/roughmapLoader.js',
+        'https://ssl.daumcdn.net/dmaps/map_js_init/roughmapLoader.js',
+      ];
+      let li = 0;
+      script.onerror = () => { if (++li < LOADERS.length) { script.remove(); const s2 = script.cloneNode(); s2.onerror = script.onerror; s2.src = LOADERS[li]; document.head.appendChild(s2); } };
+      script.src = LOADERS[0];
       document.head.appendChild(script);
     }
     const iv = setInterval(() => {
@@ -1324,6 +1332,8 @@ function initRsvp() {
 
 let gbLastDoc = null;
 const GB_PER_PAGE = 10;
+// 승인된 방명록이 이 개수 이상 모이기 전에는 흐르는 목록을 숨긴다(몇 개만 덩그러니 흐르면 허전해 보여서)
+const GB_MIN_SHOW = 5;
 
 // 방명록: 필름처럼 천천히 연속으로 흐르는 마퀴(끊김 없이 루프)
 function maybeStartGbTicker() {
@@ -1368,10 +1378,12 @@ async function loadGuestbook(append = false) {
     const snap = await q.get();
     if (!append) { list.innerHTML = ''; list._track = null; }
     if (more) more.style.display = 'none';   // 흐름 방식이라 더보기 미사용
-    if (snap.empty && !append) {
-      list.innerHTML = '<div class="gb-empty">첫 번째 메시지를 남겨주세요</div>';
+    const wrap = document.getElementById('gbWrap');
+    if (!append && snap.size < GB_MIN_SHOW) {
+      if (wrap) wrap.style.display = 'none';
       return;
     }
+    if (wrap) wrap.style.display = '';
     snap.docs.forEach(d => {
       const data = d.data();
       const el = document.createElement('span');

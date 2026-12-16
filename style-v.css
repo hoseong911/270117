@@ -188,3 +188,20 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
   #galleryModal .gallery-slide img { max-height:calc(var(--app-h) * .8); }
   .wedding-modal-box { max-height:calc(var(--app-h) * .9); }
 }
+
+/* ── 페이지마다 제목 높이 통일 ──
+   예전에는 갤러리, 오시는 길, 찰나의 순간은 내용을 화면 세로 가운데에 두고
+   오늘의 주인공, 마음전달은 위에서부터 둬서, 넘길 때마다 제목이 위아래로 오르내렸다.
+   모든 내용 페이지를 위쪽 정렬로 두고 첫 섹션 윗여백을 같게 해서 제목이 늘 같은 자리에 오게 한다. */
+.h-page[data-page="album"],
+.h-page[data-page="location"],
+.h-page[data-page="photos"] { align-items:flex-start; }
+.h-page[data-page="gallery"] .sec,
+.h-page[data-page="album"] .sec,
+.h-page[data-page="location"] .sec,
+.h-page[data-page="photos"] .sec,
+#sec-dday.sec,
+.h-page[data-page="dday"] .sec { padding-top:var(--title-top, 3.2rem); }
+.h-page[data-page="accounts"] .sec:first-child { padding-top:var(--title-top-acc, 3.2rem); }
+/* 마음전달은 제목 위 워터마크 글씨가 작아서 같은 여백이면 9px 위로 뜬다. 그만큼 더 내려 맞춘다. */
+:root { --title-top:2.2rem; --title-top-acc:calc(2.2rem + 9px); }
