@@ -136,10 +136,12 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
    가운데 띄운다. 폭·높이를 같이 줄이므로 비율은 어떤 창 크기에서도
    유지된다.
 
+   마우스를 쓰는 컴퓨터는 창 세로가 600px 보다 낮아도(노트북 화면 확대 등) 액자로 띄운다.
    모바일은 이 블록에 걸리지 않는다 — 세로 모드는 가로 600px 미만,
    가로 모드는 세로 600px 미만이라 두 조건을 동시에 넘지 못한다.
    ════════════════════════════════════════════════════════ */
-@media (min-width:600px) and (min-height:600px) {
+@media (min-width:600px) and (min-height:600px),
+       (min-width:600px) and (hover:hover) and (pointer:fine) {
   :root {
     /* 9:16 (1.jpg·3.jpg 가 1125×2000 = 정확히 9:16) */
     --app-w: min(480px, calc(100svh * 0.5625));

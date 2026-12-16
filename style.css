@@ -713,3 +713,16 @@ footer {
   .greeting-parents { gap:1.8rem; }
   .nav-item { padding:.75rem .85rem; }
 }
+
+/* ── 컴퓨터처럼 넓은 화면: 청첩장 양옆을 표지 사진(1.jpg)을 뿌옇게 번지게 한 배경으로 채운다 ──
+   1.jpg 는 index.html 에서 이미 미리 받아두는 사진이라 추가로 내려받는 것이 없다.
+   inset 을 음수로 잡아야 블러 가장자리가 하얗게 비치지 않는다. */
+@media (min-width:481px) {
+  html::before {
+    content:'';
+    position:fixed; inset:-60px; z-index:-1;
+    background:#ccc8c2 url("images/1.jpg?v=7") center / cover no-repeat;
+    filter:blur(36px) brightness(.88) saturate(1.1);
+    pointer-events:none;
+  }
+}

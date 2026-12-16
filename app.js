@@ -965,7 +965,7 @@ function initGallery(c) {
   let slides = [...track.children];
   const imgOf = s => s.firstElementChild;
   const wrap  = i => ((i % n) + n) % n;
-  const EASE  = 'transform .32s cubic-bezier(.22,.61,.36,1)';
+  const EASE  = 'transform .5s cubic-bezier(.22,.61,.36,1)';
   const setPos = (dx, anim) => {
     track.style.transition = anim ? EASE : 'none';
     track.style.transform  = `translate3d(calc(-33.3333% + ${dx}px),0,0)`;
@@ -1023,7 +1023,7 @@ function initGallery(c) {
       busy = false;
     };
     track.addEventListener('transitionend', finish);
-    setTimeout(finish, 420);   // transitionend 가 안 오는 브라우저 대비
+    setTimeout(finish, 600);   // transitionend 가 안 오는 브라우저 대비
   };
   document.getElementById('galleryGrid')?.addEventListener('click', e => {
     const cell = e.target.closest('.gallery-cell');
