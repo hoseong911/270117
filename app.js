@@ -1714,6 +1714,19 @@ async function init() {
 
   initBgm();
 
+  // 식장 안내장 QR 로 들어온 경우(주소 끝 ?photo): 첫 화면 연출을 건너뛰고
+  // 찰나의 순간 페이지로 바로 가서, 열려 있으면 사진 올리기 창까지 띄운다.
+  const fromQr = new URLSearchParams(location.search).has('photo') || location.hash === '#photo';
+  const photoPage = document.querySelector('.h-page[data-page="photos"]') || document.getElementById('sec-photos');
+  if (fromQr && photoPage) {
+    document.getElementById('loadingScreen')?.remove();
+    document.getElementById('whiteWash')?.remove();
+    photoPage.scrollIntoView({ behavior: 'instant', block: 'start' });
+    const btn = document.getElementById('phOpenBtn');
+    if (btn && !btn.disabled) setTimeout(() => btn.click(), 300);
+    return;
+  }
+
   // 준비중(0.jpg) ~1초 노출 → 흰색으로 밝아짐 → 흰화면에서 1.5초 페이드인
   const loading = document.getElementById('loadingScreen');
   const wash = document.getElementById('whiteWash');
