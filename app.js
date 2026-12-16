@@ -776,6 +776,51 @@ function initVScroll() {
     });
   }, { threshold: 0.5 });
   document.querySelectorAll('.h-page').forEach(p => obs.observe(p));
+  initKeyScroll();
+}
+
+// 컴퓨터 키보드로 페이지 넘기기: 아래 방향키, PageDown, 스페이스는 다음 페이지, 위 방향키, PageUp 은 이전 페이지.
+// 덱(#hDeck)이 스크롤을 맡고 있어서 브라우저 기본 방향키 스크롤은 덱에 닿지 않거나 스냅에 막힌다.
+// 화면보다 긴 페이지는 한 번에 건너뛰지 않고 화면의 85% 씩 내려가며 끝까지 보여준 뒤 다음 페이지로 간다.
+function initKeyScroll() {
+  const deck = document.getElementById('hDeck');
+  if (!deck) return;
+  let lastTarget = null, lastAt = 0;
+  deck.addEventListener('scrollend', () => { lastTarget = null; });
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const keys = { ArrowDown: 1, PageDown: 1, ' ': 1, ArrowUp: -1, PageUp: -1, Home: 'home', End: 'end' };
+    let dir = keys[e.key];
+    if (!dir) return;
+    if (e.key === ' ' && e.shiftKey) dir = -1;
+    const t = e.target;
+    if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (document.querySelector('#galleryModal.show, .wedding-modal.show, #menuDrawer.open')) return;
+    e.preventDefault();
+
+    const H = deck.clientHeight, max = deck.scrollHeight - H;
+    // 부드러운 스크롤이 끝나기 전에 또 누르면 지금 위치가 아니라 가던 목표에서 이어서 계산한다
+    // (scrollend 가 오면 목표를 비운다. scrollend 가 없는 브라우저는 1.5초 뒤 지난 목표로 본다)
+    const from = (lastTarget !== null && Date.now() - lastAt < 1500) ? lastTarget : deck.scrollTop;
+    const deckTop = deck.getBoundingClientRect().top - deck.scrollTop;
+    const tops = [...deck.querySelectorAll('.h-page')]
+      .map(p => { const r = p.getBoundingClientRect(); return { top: r.top - deckTop, bottom: r.bottom - deckTop }; });
+    let to;
+    if (dir === 'home') to = 0;
+    else if (dir === 'end') to = max;
+    else if (dir > 0) {
+      const cur = tops.find(p => p.top <= from + 2 && p.bottom > from + 2);
+      if (cur && cur.bottom > from + H + 2) to = Math.min(from + H * .85, cur.bottom - H);   // 긴 페이지 안에서 더 내려가기
+      else to = (tops.find(p => p.top > from + 2) || { top: max }).top;
+    } else {
+      const cur = tops.find(p => p.top < from - 2 && p.bottom >= from);
+      if (cur && from - cur.top > H + 2) to = from - H * .85;                                   // 위로 한 화면 넘게 남은 긴 페이지는 조금씩 올라가기
+      else to = cur ? cur.top : ([...tops].reverse().find(p => p.top < from - 2) || { top: 0 }).top;
+    }
+    to = Math.max(0, Math.min(max, Math.round(to)));
+    lastTarget = to; lastAt = Date.now();
+    deck.scrollTo({ top: to, behavior: 'smooth' });
+  });
 }
 
 // ─── INIT FUNCTIONS ───────────────────────────────────
