@@ -125,7 +125,7 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
 /* 인트로 사진을 그대로 보여주기 위해 상·하단 경계 그라데이션 제거 (새 이미지 사용) */
 
 /* ════════════════════════════════════════════════════════
-   PC(큰 화면) — 휴대폰 비율 액자 안에 가둔다
+   PC(큰 화면) — 9:16 띠를 화면 위아래에 꽉 차게 가운데 띄운다
 
    PC는 창 세로가 길어서, 폭만 480px 로 묶고 높이를 화면에 맡기면
    액자가 세로로 길쭉해진다(예: 480×1240). 표지·오늘의 주인공 배경은
@@ -144,8 +144,9 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
        (min-width:600px) and (hover:hover) and (pointer:fine) {
   :root {
     /* 9:16 (1.jpg·3.jpg 가 1125×2000 = 정확히 9:16) */
-    --app-w: min(480px, calc(100svh * 0.5625));
-    --app-h: min(calc(480px / 0.5625), 100svh);
+    /* 위아래를 화면에 꽉 채우고, 폭은 9:16 비율로 따라간다(1080 화면이면 약 607px) */
+    --app-w: min(100vw, calc(100svh * 0.5625));
+    --app-h: 100svh;
   }
 
   /* 액자를 화면 정가운데로 */
@@ -154,8 +155,8 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
     width:var(--app-w);
     max-width:var(--app-w);
     height:var(--app-h);
-    border-radius:20px;
-    box-shadow:0 12px 64px rgba(0,0,0,.3);
+    border-radius:0;   /* 휴대폰 모양 둥근 액자 대신 위아래 꽉 찬 띠 */
+    box-shadow:0 0 64px rgba(0,0,0,.3);
     /* transform 을 주면 body 가 position:fixed 자식들의 기준 상자가 된다.
        덕분에 메뉴·배경음악 버튼·로딩화면·모달이 화면 구석이 아니라
        액자 안에 붙는다(개별로 좌표를 계산해 줄 필요가 없다). */
