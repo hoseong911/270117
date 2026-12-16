@@ -232,7 +232,7 @@ body.has-cover.nav-opaque #menuBtn span { background:rgba(28,37,53,.38) !importa
   background:rgba(20,28,45,.4);
   backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
 }
-#galleryImg { max-width:90%; max-height:80svh; }
+#galleryModal .gallery-slide img { max-width:90%; max-height:80svh; }
 .wedding-modal {
   left:50%; right:auto; transform:translateX(-50%);
   width:min(100vw,480px);

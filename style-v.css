@@ -182,6 +182,6 @@ body.nav-opaque .h-next-hint { opacity:0 !important; animation:none; }
 
   /* 화면 높이 기준 최대높이들도 액자 기준으로 */
   #menuDrawer.open   { max-height:calc(var(--app-h) * .7); }
-  #galleryImg        { max-height:calc(var(--app-h) * .8); }
+  #galleryModal .gallery-slide img { max-height:calc(var(--app-h) * .8); }
   .wedding-modal-box { max-height:calc(var(--app-h) * .9); }
 }

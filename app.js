@@ -955,31 +955,75 @@ function initMapEmbed(config) {
 function initGallery(c) {
   const images = c.gallery?.images || [];
   if (!images.length) return;
+  const n = images.length;
   let current = 0;
-  const modal = document.getElementById('galleryModal');
-  const img   = document.getElementById('galleryImg');
-  // dir: +1(다음)·-1(이전)이면 그 방향으로 슬라이드, 0이면 그냥 표시
-  const open  = (idx, dir = 0) => {
-    current = ((idx % images.length) + images.length) % images.length;
+  const modal    = document.getElementById('galleryModal');
+  const viewport = document.getElementById('galleryViewport');
+  const track    = document.getElementById('galleryTrack');
+  // 캐러셀: 슬라이드 세 장 [이전, 지금, 다음]을 가로로 붙여 두고 줄 전체를 민다.
+  // 넘기고 나면 맨 끝 슬라이드를 반대쪽 끝으로 옮겨 붙이고 그 사진만 새로 넣는다(보이던 사진은 다시 불러오지 않음).
+  let slides = [...track.children];
+  const imgOf = s => s.firstElementChild;
+  const wrap  = i => ((i % n) + n) % n;
+  const EASE  = 'transform .32s cubic-bezier(.22,.61,.36,1)';
+  const setPos = (dx, anim) => {
+    track.style.transition = anim ? EASE : 'none';
+    track.style.transform  = `translate3d(calc(-33.3333% + ${dx}px),0,0)`;
+  };
+  const setImg = (s, idx) => {
+    const im = imgOf(s);
+    im.src = images[idx];
+    im.alt = `사진 ${idx + 1}`;
+  };
+  const fill = () => {
+    setImg(slides[0], wrap(current - 1));
+    setImg(slides[1], current);
+    setImg(slides[2], wrap(current + 1));
+  };
+  if (n < 2) {   // 사진이 한 장이면 넘길 곳이 없으니 화살표를 숨긴다
+    document.getElementById('modalPrev')?.style.setProperty('display', 'none');
+    document.getElementById('modalNext')?.style.setProperty('display', 'none');
+  }
+
+  const open = idx => {
+    current = wrap(idx);
+    fill();
+    setPos(0, false);
     modal.classList.add('show');
     document.body.style.overflow = 'hidden';
     document.body.classList.add('modal-open');   // 뒤 덱 스크롤 고정
-    if (dir === 0) { img.src = images[current]; return; }
-    img.style.transition = 'none';
-    img.style.transform  = `translateX(${dir > 0 ? 60 : -60}px)`;
-    img.style.opacity    = '0';
-    img.src = images[current];
-    requestAnimationFrame(() => {
-      img.style.transition = 'transform .3s ease, opacity .3s ease';
-      img.style.transform  = 'translateX(0)';
-      img.style.opacity    = '1';
-    });
   };
   const close = () => {
     modal.classList.remove('show');
     document.body.style.overflow = '';
     document.body.classList.remove('modal-open');
-    img.src = '';
+    slides.forEach(s => imgOf(s).removeAttribute('src'));
+  };
+
+  // dir: +1 다음, -1 이전. 지금 위치(끌던 중이면 끌린 자리)에서 한 칸 끝까지 밀어 준다.
+  let busy = false;
+  const go = dir => {
+    if (busy || n < 2) return;
+    busy = true;
+    setPos(-dir * viewport.clientWidth, true);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      track.removeEventListener('transitionend', finish);
+      current = wrap(current + dir);
+      if (dir > 0) {
+        const s = slides.shift(); slides.push(s); track.appendChild(s);
+        setImg(s, wrap(current + 1));
+      } else {
+        const s = slides.pop(); slides.unshift(s); track.insertBefore(s, track.firstChild);
+        setImg(s, wrap(current - 1));
+      }
+      setPos(0, false);
+      busy = false;
+    };
+    track.addEventListener('transitionend', finish);
+    setTimeout(finish, 420);   // transitionend 가 안 오는 브라우저 대비
   };
   document.getElementById('galleryGrid')?.addEventListener('click', e => {
     const cell = e.target.closest('.gallery-cell');
@@ -998,44 +1042,54 @@ function initGallery(c) {
     btn.remove();
   });
   document.getElementById('modalClose')?.addEventListener('click', close);
-  document.getElementById('modalPrev')?.addEventListener('click', () => open(current - 1, -1));
-  document.getElementById('modalNext')?.addEventListener('click', () => open(current + 1, 1));
-  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  document.getElementById('modalPrev')?.addEventListener('click', () => go(-1));
+  document.getElementById('modalNext')?.addEventListener('click', () => go(1));
+  // 사진 바깥(검은 배경)을 누르면 닫는다. 끌기를 끝낸 직후에 따라오는 클릭은 무시한다.
+  let moved = false, dragEndAt = 0;
+  modal.addEventListener('click', e => {
+    if (Date.now() - dragEndAt < 350) return;
+    const t = e.target;
+    if (t === modal || t === viewport || t.classList?.contains('gallery-slide')) close();
+  });
   document.addEventListener('keydown', e => {
     if (!modal.classList.contains('show')) return;
-    if (e.key === 'ArrowLeft')  open(current - 1, -1);
-    if (e.key === 'ArrowRight') open(current + 1, 1);
+    if (e.key === 'ArrowLeft')  go(-1);
+    if (e.key === 'ArrowRight') go(1);
     if (e.key === 'Escape')     close();
   });
 
-  // 모달 좌우 드래그/스와이프 (마우스+터치 통합, 손가락을 따라 끌리고 놓으면 화살표와 동일한 슬라이드)
+  // 좌우 드래그/스와이프 (마우스+터치 통합). 끄는 동안 지금 사진과 옆 사진이 붙은 채로 손가락을 따라오고,
+  // 놓으면 40px 넘게 가로로 끌었을 때 그쪽으로 넘어가고 아니면 제자리로 돌아간다.
   let sx = 0, sy = 0, dragging = false;
-  img.addEventListener('dragstart', e => e.preventDefault());   // 이미지 기본 끌기(고스트) 방지
-  img.addEventListener('pointerdown', e => {
-    dragging = true; sx = e.clientX; sy = e.clientY;
-    img.style.transition = 'none';
-    img.setPointerCapture?.(e.pointerId);
+  track.addEventListener('dragstart', e => e.preventDefault());   // 이미지 기본 끌기(고스트) 방지
+  viewport.addEventListener('pointerdown', e => {
+    if (busy) return;
+    dragging = true; moved = false; sx = e.clientX; sy = e.clientY;
+    setPos(0, false);
   });
-  img.addEventListener('pointermove', e => {
+  viewport.addEventListener('pointermove', e => {
     if (!dragging) return;
-    const dx = e.clientX - sx;
-    img.style.transform = `translateX(${dx}px)`;
-    img.style.opacity   = String(Math.max(.4, 1 - Math.abs(dx) / 320));
+    if (e.pointerType === 'mouse' && !e.buttons) { dragging = false; return; }   // 버튼을 뗀 채 움직이는 마우스는 끌기가 아니다
+    let dx = e.clientX - sx;
+    if (!moved && Math.abs(dx) > 5) {
+      moved = true;
+      viewport.setPointerCapture?.(e.pointerId);   // 움직이기 시작한 뒤에만 붙잡아야 그냥 탭은 원래 대상에 간다
+    }
+    if (!moved) return;
+    if (n < 2) dx *= .3;   // 한 장뿐이면 살짝만 끌리게
+    setPos(dx, false);
   });
   const endDrag = e => {
     if (!dragging) return;
     dragging = false;
+    if (!moved) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-      if (dx < 0) open(current + 1, 1); else open(current - 1, -1);   // 화살표와 동일 슬라이드
-    } else {
-      img.style.transition = 'transform .3s ease, opacity .3s ease';   // 임계값 미만 → 제자리 복귀
-      img.style.transform  = 'translateX(0)';
-      img.style.opacity    = '1';
-    }
+    if (n > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+    else setPos(0, true);   // 덜 끌었으면 제자리로
+    dragEndAt = Date.now();
   };
-  img.addEventListener('pointerup', endDrag);
-  img.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('pointerup', endDrag);
+  viewport.addEventListener('pointercancel', endDrag);
 }
 
 function initBgm() {

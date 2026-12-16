@@ -363,7 +363,14 @@ body.has-cover.nav-opaque #menuBtn span { background:var(--ink); }
   display:none; align-items:center; justify-content:center; z-index:9000;
 }
 #galleryModal.show { display:flex; }
-#galleryImg { max-width:95vw; max-height:88svh; object-fit:contain; border-radius:4px; will-change:transform,opacity; }
+/* 캐러셀: 이전, 지금, 다음 사진 세 장을 가로로 붙여 두고 줄 전체를 민다 */
+.gallery-viewport { position:absolute; inset:0; overflow:hidden; touch-action:none; }
+.gallery-track { display:flex; width:300%; height:100%; transform:translate3d(-33.3333%,0,0); will-change:transform; }
+.gallery-slide { flex:0 0 33.3333%; height:100%; display:flex; align-items:center; justify-content:center; }
+.gallery-slide img {
+  max-width:95%; max-height:88svh; object-fit:contain; border-radius:4px;
+  user-select:none; -webkit-user-select:none; -webkit-user-drag:none;
+}
 .modal-close {
   position:absolute; top:.8rem; right:.8rem;
   color:#fff; font-size:1.4rem; background:none; border:none;
