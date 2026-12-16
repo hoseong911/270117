@@ -1405,14 +1405,21 @@ function initGuestbook() {
 // ─── 찰나의 순간(하객 사진 업로드) ─────────────────────
 // 공개 전시 없이 신랑신부에게 사진을 모아주는 기능 → 업로드만, 목록 노출 없음
 
-// 업로드 전 캔버스로 리사이즈+JPEG 압축(용량 절감: 폰 원본 수 MB → 수백 KB)
-function compressImage(file, maxSide = 1600, quality = 0.82) {
+const PH_MAX_SIDE = 3000;     // 긴 쪽 3000px: A4 인화까지 충분, 장당 대략 0.5~2MB
+const PH_QUALITY  = 0.88;
+const PH_MAX_PER_DEVICE = 10; // 한 사람(한 휴대폰)이 올릴 수 있는 최대 장수
+const PH_RAW_LIMIT = 8 * 1024 * 1024;   // storage.rules 의 8MB 제한과 같게
+const PH_COUNT_KEY = 'ph_uploaded_count';
+
+// 업로드 전 캔버스로 리사이즈+JPEG 압축. 원본이 이미 작으면 크기는 그대로 두고 다시 저장만 한다.
+function compressImage(file, maxSide = PH_MAX_SIDE, quality = PH_QUALITY) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      let { width, height } = img;
+      let { naturalWidth: width, naturalHeight: height } = img;
+      if (!width || !height) { reject(new Error('image has no size')); return; }
       const scale = Math.min(1, maxSide / Math.max(width, height));
       width = Math.round(width * scale);
       height = Math.round(height * scale);
@@ -1429,6 +1436,52 @@ function compressImage(file, maxSide = 1600, quality = 0.82) {
   });
 }
 
+const isHeic = f => /hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
+
+// 갤럭시 '고효율 사진'(HEIC)은 대부분의 브라우저가 못 읽는다. 그때만 변환기를 받아서 JPEG 로 바꾼다.
+let heicLib = null;
+function loadHeic2any() {
+  if (window.heic2any) return Promise.resolve(window.heic2any);
+  if (!heicLib) heicLib = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+    s.onload = () => window.heic2any ? resolve(window.heic2any) : reject(new Error('heic2any missing'));
+    s.onerror = () => { heicLib = null; reject(new Error('heic2any load failed')); };
+    document.head.appendChild(s);
+  });
+  return heicLib;
+}
+
+// 올릴 파일 만들기: 1) 바로 줄이기 2) HEIC 면 JPEG 로 바꾼 뒤 줄이기 3) 그래도 안 되면 8MB 이하 원본 그대로
+async function preparePhoto(file) {
+  try {
+    return { blob: await compressImage(file), type: 'image/jpeg', ext: 'jpg' };
+  } catch (e) { /* 아래로 */ }
+  if (isHeic(file)) {
+    try {
+      const heic2any = await loadHeic2any();
+      let jpg = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+      if (Array.isArray(jpg)) jpg = jpg[0];
+      try { return { blob: await compressImage(jpg), type: 'image/jpeg', ext: 'jpg' }; }
+      catch (e) { return { blob: jpg, type: 'image/jpeg', ext: 'jpg' }; }
+    } catch (e) { /* 아래로 */ }
+  }
+  if (file.size <= PH_RAW_LIMIT) {
+    const ext = ((file.name || '').match(/\.([a-z0-9]{2,5})$/i)?.[1] || (isHeic(file) ? 'heic' : 'jpg')).toLowerCase();
+    const type = file.type || (isHeic(file) ? 'image/heic' : 'image/jpeg');
+    return { blob: file, type, ext };
+  }
+  throw new Error('사진을 읽을 수 없고 원본도 8MB 를 넘습니다');
+}
+
+// 파일 이름: 20270117-1432_홍길동_ab12cd.jpg (올린 사람 이름이 파일명에 들어간다)
+function photoFileName(name, ext) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const safe = name.replace(/[\\/:*?"<>|#\[\]\u0000-\u001f]/g, '').replace(/\s+/g, '').slice(0, 20) || '이름없음';
+  return `${stamp}_${safe}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+}
+
 function initPhotos() {
   const openBtn  = document.getElementById('phOpenBtn');
   // 비공개(버튼 잠김)면 버튼만 남겨두고 업로드 동작은 아예 연결하지 않는다
@@ -1436,14 +1489,47 @@ function initPhotos() {
   const modal    = document.getElementById('phModal');
   const closeBtn = document.getElementById('phModalClose');
   const fileInput = document.getElementById('phFile');
+  const pickBtn  = document.querySelector('label[for="phFile"]');
   const nameInput = document.getElementById('phName');
   const preview  = document.getElementById('phPreview');
   const submit   = document.getElementById('phSubmit');
   if (!modal || !openBtn) return;
   let files = [];
+  let busy = false;
 
-  const open  = () => { modal.classList.add('show'); document.body.style.overflow = 'hidden'; };
+  // 이 휴대폰에서 이미 올린 장수(브라우저에 기억). 10장을 채우면 더 고를 수 없다.
+  const usedCount = () => +(localStorage.getItem(PH_COUNT_KEY) || 0);
+  const left = () => Math.max(0, PH_MAX_PER_DEVICE - usedCount());
+  const refreshPick = () => {
+    if (!pickBtn) return;
+    const n = left();
+    const done = n === 0;
+    pickBtn.textContent = done ? `${PH_MAX_PER_DEVICE}장을 모두 올려주셨어요. 감사합니다!`
+      : n === PH_MAX_PER_DEVICE ? `사진 선택 (최대 ${PH_MAX_PER_DEVICE}장)` : `사진 선택 (${n}장 더 올릴 수 있어요)`;
+    pickBtn.classList.toggle('disabled', done);
+    if (fileInput) fileInput.disabled = done;
+    if (submit) submit.style.display = done ? 'none' : '';
+  };
+  const renderPreview = () => {
+    if (!preview) return;
+    preview.innerHTML = '';
+    files.forEach(f => {
+      const im = document.createElement('img');
+      im.src = URL.createObjectURL(f);
+      // HEIC 처럼 브라우저가 못 그리는 사진은 빈 칸 대신 안내 칸으로
+      im.onerror = () => {
+        const box = document.createElement('div');
+        box.className = 'ph-preview-ph';
+        box.textContent = '미리보기 없음';
+        im.replaceWith(box);
+      };
+      preview.appendChild(im);
+    });
+  };
+
+  const open  = () => { refreshPick(); modal.classList.add('show'); document.body.style.overflow = 'hidden'; };
   const close = () => {
+    if (busy) return;   // 올리는 중에는 닫지 않는다(닫으면 중간에 끊긴다)
     modal.classList.remove('show'); document.body.style.overflow = '';
     files = []; if (preview) preview.innerHTML = ''; if (fileInput) fileInput.value = '';
   };
@@ -1452,43 +1538,70 @@ function initPhotos() {
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
 
   fileInput?.addEventListener('change', () => {
-    files = [...fileInput.files].slice(0, 10);
-    if (preview) {
-      preview.innerHTML = '';
-      files.forEach(f => {
-        const im = document.createElement('img');
-        im.src = URL.createObjectURL(f);
-        preview.appendChild(im);
-      });
-    }
+    const picked = [...fileInput.files];
+    const n = left();
+    files = picked.slice(0, n);
+    if (picked.length > n) showToast(`최대 ${PH_MAX_PER_DEVICE}장까지 올릴 수 있어요. 앞의 ${n}장만 골랐어요`, 3200);
+    renderPreview();
   });
 
   submit?.addEventListener('click', async () => {
+    if (busy) return;
     if (!files.length) { showToast('사진을 선택해주세요'); return; }
     const name = (nameInput?.value || '').trim();
     if (!name) { showToast('선물 전달을 위해 이름을 꼭 남겨주세요'); nameInput?.focus(); return; }
-    submit.disabled = true; submit.textContent = '올리는 중...';
-    try {
-      const storage = firebase.storage();
-      for (const f of files) {
-        const blob = await compressImage(f);
-        const path = `photos/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+    busy = true;
+    submit.disabled = true;
+    const storage = firebase.storage();
+    const failed = [];
+    let ok = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const label = `올리는 중 ${i + 1}/${files.length}`;
+      submit.textContent = label;
+      try {
+        const { blob, type, ext } = await preparePhoto(f);
+        const fileName = photoFileName(name, ext);
+        const path = `photos/${fileName}`;
         const ref  = storage.ref().child(path);
-        await ref.put(blob, { contentType: 'image/jpeg' });
+        const task = ref.put(blob, {
+          contentType: type,
+          contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+          customMetadata: { name },
+        });
+        task.on('state_changed', s => {
+          if (s.totalBytes) submit.textContent = `${label} (${Math.round(s.bytesTransferred / s.totalBytes * 100)}%)`;
+        });
+        await task;
         const url = await ref.getDownloadURL();
         await db.collection('photos').add({
-          name, url, path,
+          name, url, path, fileName,
+          size: blob.size,
           status: 'pending',
           createdAt: new Date().toISOString(),
         });
+        ok++;
+        localStorage.setItem(PH_COUNT_KEY, String(usedCount() + 1));
+      } catch (err) {
+        console.error(err);
+        failed.push(f);
       }
-      close();
-      showToast('소중한 순간을 남겨주셔서 감사합니다.');
-    } catch (err) {
-      console.error(err);
-      showToast('업로드에 실패했습니다');
     }
-    submit.disabled = false; submit.textContent = '올리기';
+    busy = false;
+    submit.disabled = false;
+    submit.textContent = '올리기';
+    if (!failed.length) {
+      close();
+      showToast(`${ok}장의 소중한 순간을 남겨주셔서 감사합니다.`, 3000);
+    } else {
+      // 올라간 사진은 빼고 실패한 사진만 남겨서, 다시 누르면 그것만 올라가게 한다(중복 방지)
+      files = failed.slice(0, left());
+      if (fileInput) fileInput.value = '';
+      renderPreview();
+      showToast(ok ? `${ok}장은 올라갔어요. ${failed.length}장은 실패해서 남겨뒀어요. 다시 올리기를 눌러주세요`
+                   : '업로드에 실패했습니다. 잠시 후 다시 눌러주세요', 4200);
+    }
+    refreshPick();
   });
 }
 

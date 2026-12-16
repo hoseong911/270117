@@ -674,6 +674,10 @@ body.has-cover.nav-opaque #menuBtn span { background:var(--ink); }
 .ph-preview { display:grid; grid-template-columns:repeat(3,1fr); gap:.4rem; }
 .ph-preview:empty { display:none; }
 .ph-preview img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; }
+/* HEIC 처럼 미리보기를 못 그리는 사진 자리 */
+.ph-preview-ph { aspect-ratio:1; border-radius:6px; background:var(--bg2); color:var(--ink2); font-size:.7rem; display:flex; align-items:center; justify-content:center; text-align:center; }
+/* 10장을 다 올린 휴대폰: 사진 선택 잠금 */
+.ph-pick-btn.disabled { border-style:solid; border-color:var(--border); color:var(--ink2); cursor:default; background:none; }
 
 /* ── TOAST ── */
 #toast {
