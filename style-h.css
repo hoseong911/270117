@@ -137,7 +137,7 @@ body.h-past-first .h-next-hint { opacity:0 !important; animation:none; }
 .gb-line {
   flex:0 0 auto; margin-right:1rem;
   display:flex; flex-direction:column; gap:.35rem;
-  width:224px; height:138px; box-sizing:border-box;
+  width:224px; min-height:138px; box-sizing:border-box;   /* 고정 높이면 4번째 줄이 중간에서 잘림 */
   white-space:normal; text-align:left; overflow:hidden;
   padding:.85rem 1rem;
   background:transparent; border:none;
